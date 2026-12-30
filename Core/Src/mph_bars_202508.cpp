@@ -72,7 +72,7 @@ void	draw_loco_name	()	{
 
 //	speedo parameters
 constexpr	uint32_t	MPH_X =	0;	//	assumed 0
-constexpr	uint32_t	MPH_Y =	32;
+constexpr	uint32_t	MPH_Y =	52;
 constexpr	uint32_t	MPH_W =	240;
 constexpr	uint32_t	MPH_H =	86;
 constexpr	uint16_t	MPH_TEXT_COLOUR	=	WHITE;	//RED
@@ -580,6 +580,7 @@ void	draw_mph::update	(float speed)	{
 //	draw_bar_meter	(BAT_BAR_Y, (char*)"Bat ", V_Loco_Batt, -0.5);
 //	draw_bar_meter	(MOT_BAR_Y, (char*)"Mot ", 13.2, speed - 10.5);
 	uint16_t	uintspeed = (uint16_t)(Loco_Speed * 10.0);
+//	uint16_t	uintspeed = (uint16_t)(speed * 10.0);
 	sprintf	(t, "%3d", uintspeed);
 	DrawString (MPH_X + MPH_PADING + 90, MPH_Y + MPH_PADING + 4, t, &Arial_Narrow_Bold38x47_digits,    MPH_BACK_COLOUR,  MPH_TEXT_COLOUR);
 	DrawBar	(MPH_DP_X, MPH_DP_Y, MPH_DP_X + 6, MPH_DP_Y + 6, MPH_TEXT_COLOUR);		//	redraw decimal point
@@ -642,7 +643,7 @@ public:
 
 extern	char * get_time	(char * dest)	;	//	get e.g. "16:50:11"
 extern	int	log_a_block	(const char * local_filename, const char * txt)	;
-extern	int	bollocks	(const char * local_filename, const char * txt, bool)	;
+//extern	int	bollocks	(const char * local_filename, const char * txt, bool)	;
 extern	char	TodaysLogFileName[] ;	//	Each time prog runs a new .csv file is created. This holds its name.
 
 void	draw_clock	()	{
@@ -659,7 +660,7 @@ void	draw_clock	()	{
 	LCD_CS_INACTIVE;
 //	log_a_block	(nullptr, t);
 //	bollocks	("Bollocks.txt", t, false);
-	bollocks	(TodaysLogFileName, t, false);
+//	bollocks	(TodaysLogFileName, t, false);
 	LCD_CS_ACTIVE;
 }
 

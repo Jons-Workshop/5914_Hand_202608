@@ -40,7 +40,7 @@ extern	char * get_time	(char * dest)	;	//	get e.g. "16:50:11"
 
 //	Prototypes for functions included in 'pc_command_list' menu structure
 bool	menucmd	(parameters &);
-bool	ping_cmd	(parameters &);
+//bool	ping_cmd	(parameters &);
 bool	getvb_cmd	(parameters &);
 bool	rtc_cmd	(parameters &);
 bool	adc_cmd	(parameters &);
@@ -62,7 +62,7 @@ List of commands accepted from external pc through com port 115200, 8,n,1
 */
 struct  cli_menu_entry_set	const pc_command_list[] = {
     {"?", 		"Lists available commands", 	menucmd, static_cast<int32_t>(MenuType::MENU)},
-	{"ping", 	"Received a 'ping'. Update local ping count", ping_cmd},
+//	{"ping", 	"Received a 'ping'. Update local ping count", ping_cmd},
 	{"getvb", 	"?vb\r", 					getvb_cmd},	//	sends "?vb\r" over bluetooth
 	{"rtc", 	"Read the RTC", 			rtc_cmd},
 	{"adc", 	"check adc dma working", 	adc_cmd},
@@ -109,7 +109,7 @@ struct  cli_menu_entry_set	const bluetooth_loco_interface_commands[] = {
  */
 struct  cli_menu_entry_set	const bluetooth_commands[] = {
     {"?", "Lists available commands", 	menucmd, static_cast<int32_t>(MenuType::MENU)},
-	{"p", "Received a 'ping'. Update local ping count", ping_cmd},
+//	{"p", "Received a 'ping'. Update local ping count", ping_cmd},
 	{"vis", "got response to '?vis'", got_vis_response},
 	{"log", "got response to '?log'", got_log_response},
 	{"vb", "got response to '?vb'", got_vb_response},
@@ -268,6 +268,8 @@ bool	del_file_cmd	(parameters & par)	{	//	also works to delete directories
 extern	float	V_Loco_Batt;
 extern	float	I_Loco_Batt;
 extern	float	Loco_Speed;
+extern	int	bollocks2	(const char * local_filename, const char * txt, bool)	;
+extern	char	TodaysLogFileName[] ;	//	Each time prog runs a new .csv file is created. This holds its name.
 
 /**	bool	got_log_response	(parameters & par)	{
  *
@@ -280,6 +282,11 @@ bool	got_log_response	(parameters & par)	{	//	Read parameters and convert to com
 //	uint32_t	numof = par.numof_floats;			//	Maybe best to read input string, replace spaces with commas (avoid doubt over int/float)
 					//	Or better still, specify format as e.g. "1234,2345,3.142,-23.594,16\n"
 					//	Last char should forever be '\n'
+
+//	Loco_Speed = par.flt[2] + par.flt[3] + par.flt[4] + par.flt[5];		//	sum of four motor speeds
+//	Loco_Speed *= 0.00246;
+//	Loco_Speed *= 0.000615;
+
 	const char * p = par.command_line;
 	while	(isalpha(*p))
 		p++;				//	count over "log"
@@ -289,7 +296,8 @@ bool	got_log_response	(parameters & par)	{	//	Read parameters and convert to com
 	tmp = strlen	(p);
 	if	(tmp)	{
 		pc.write	("log response ", 13);
-		pc.write	(p, tmp);
+		pc.write	(p, tmp);				//	Put this on log file
+		bollocks2	(TodaysLogFileName, p, false);
 	}
 	return	(true);
 }
@@ -494,11 +502,11 @@ bool	bril_cmd	(parameters & a)	{	//	New July 2026 - big current savings to be ha
 	return	(true);
 }
 
-
+/*
 uint32_t	rx_ping_cnt { 0 }	;	//	Incremented in ping_cmd in response to receiving "p"
 
-uint32_t	get_rx_ping_cnt	()	{	return	(rx_ping_cnt);	}
-void		clr_rx_ping_cnt	()	{	rx_ping_cnt = 0L;	}
+//uint32_t	get_rx_ping_cnt	()	{	return	(rx_ping_cnt);	}
+//void		clr_rx_ping_cnt	()	{	rx_ping_cnt = 0L;	}
 
 bool	ping_cmd	(parameters &)	{	//	here when received "p\r" from loco controller
 	rx_ping_cnt++;
@@ -507,7 +515,7 @@ bool	ping_cmd	(parameters &)	{	//	here when received "p\r" from loco controller
 	pc.write	(t, len);
 	return	(true);
 }
-
+*/
 
 bool	getvb_cmd	(parameters &)	{
 //	ping++;

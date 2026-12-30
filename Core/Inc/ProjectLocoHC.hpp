@@ -22,8 +22,8 @@
  *
  * Revisit July 2026	-	Connection status needs to be apart from these. New bool 'Bluetooth_connected' defined in main.c
  */
-enum	class	LSClass	:	const int	{Power_On
-	, Startup
+enum	class	LSClass	:	const int	{
+	 Startup
 	, Start_Search
 	, Searching
 	, Connecting

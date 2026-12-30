@@ -42,6 +42,8 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN PV */
+bool	systick_second;
+bool	flag_20Hz;
 extern	bool	quarter_sec;
 extern	bool	ms10;
 extern uint16_t Timer1, Timer2;
@@ -202,6 +204,12 @@ void SysTick_Handler(void)
   /* USER CODE END SysTick_IRQn 0 */
   HAL_IncTick();
   /* USER CODE BEGIN SysTick_IRQn 1 */
+  if	((uwTick % 1000) == 0)	{
+	  systick_second = true;
+  }
+  if	((uwTick % 50) == 7)	{
+	  flag_20Hz = true;
+  }
   if	((uwTick % 250) == 0)	{
 	  quarter_sec = true;
 	  HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_SET);	//	C,15
@@ -209,7 +217,7 @@ void SysTick_Handler(void)
   if	((uwTick % 250) == 30)	{
 	  HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET);	//	C,15
   }
-  if	((uwTick % 10) == 0)
+  if	((uwTick % 10) == 3)
 	  ms10 = true;
 
   /* USER CODE END SysTick_IRQn 1 */

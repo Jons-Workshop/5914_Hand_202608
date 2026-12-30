@@ -29,7 +29,7 @@ extern	Serial	bt	;
 
 //	This is the Bluetooth Hand Controller with 320x480 Graphic Touch Screen
 
-LSClass	Loco_State 			= LSClass::Power_On;		//	Power-on default
+LSClass	Loco_State 			= LSClass::Startup;		//	Power-on default
 LSClass	Loco_Direction 		= LSClass::Park;			//	When driving is 'Forward' or 'Reverse'. Other states 'Drift' and 'Park'
 
 //char	TodaysLogFileName[32];			//	Each time prog runs a new .csv file is created. This holds its name.
@@ -40,7 +40,9 @@ extern	int	get_odometer_distance	(uint32_t & odo_reading)	;	//	Read most recent 
 extern	uint32_t	touch_time;
 extern	uint32_t	forever_loop_timer;
 extern	uint32_t	slow_loop_timer;
+extern	bool		systick_second;
 extern	bool		quarter_sec;
+extern	bool		flag_20Hz;
 extern	bool		ms10;
 extern	bool		exti_flag;
 extern	bool		Bluetooth_connected_pres;	//	In main.c
@@ -69,8 +71,9 @@ extern	void	seeaddata	()	;
 extern	bool	adc_updates	()	;	//	Call this often
 extern	void	loco_batt_display_update	(float V)	;
 extern	void	hh_batt_display_update	(float V)	;
-extern	uint32_t	get_rx_ping_cnt	()	;	//	{	return	(received_pings);	}
-extern	void		clr_rx_ping_cnt	()	;	//	{	received_pings = 0L;	}
+//extern	uint32_t	get_rx_ping_cnt	()	;	//	{	return	(received_pings);	}	Where is this?
+//extern	void		clr_rx_ping_cnt	()	;	//	{	received_pings = 0L;	}	Where is this?
+//extern	void SD_Card_Test(void);
 extern	char *	createfilename	(char * dest)	;
 
 
@@ -80,13 +83,12 @@ extern	"C"	{
 	bool	set_spi_prsc	(uint16_t	val)	;	//	New June 2026 use 2, 4, 8, ... 256
 }
 
-extern	void SD_Card_Test(void);
 
-bool	set_Loco_Direction	(LSClass	new_state)	{
-	switch	(new_state)	{
+bool	set_Loco_Direction	(LSClass	new_direction)	{
+	switch	(new_direction)	{
 	case	LSClass::Forward:
 	case	LSClass::Reverse:
-		Loco_Direction = new_state;
+		Loco_Direction = new_direction;
 		break;
 	default:
 		break;
@@ -262,6 +264,10 @@ void	bril	(uint16_t b)	{	//	Useful range 99 - 990
 }
 
 
+//float	calc_mph	()	{
+//}
+
+
 #define	BRIL_MIN	(TIM1->CCR1 = 99)
 #define	BRIL_MAX	(TIM1->CCR1 = 990)
 #define	BRIGHT_TIME_SECS	120
@@ -278,6 +284,61 @@ uint32_t	global_odometer	{ 0L }	;
 bool		sd_card_good	{ false }	;
 
 
+
+class	btconnectstuff	{
+#define	BLUETOOTH_TIMEOUT_MS	2000	//	2 seconds silence to drop out
+#define	BLUETOOTH_ALIVE		((bt.when() + BLUETOOTH_TIMEOUT_MS) > uwTick)	//	boolean expression
+
+	bool	bt_active_pres		{ false }	;	//	present
+	bool	bt_active_prev		{ false }	;	//	previous
+	bool	event_bt_connect	{ false }	;
+	bool	event_bt_dropped	{ false }	;
+	bool	tmp;
+
+	void	update	()	{
+		bt_active_prev = bt_active_pres;	//	Update bluetooth connection status
+		bt_active_pres = BLUETOOTH_ALIVE;	//	looks at time since most recent Rx
+
+		if	(bt_active_pres & !bt_active_prev)	{	//	Edge detected - Newly active. Can unlock drive capabilities
+			pc.write	("BT Active\r\n", 11);
+			event_bt_connect = true ;
+			event_bt_dropped = false ;
+		}
+
+		else if	(!bt_active_pres & bt_active_prev)	{	//	Edge detected - Newly inactive. Must lock drive capabilities
+			pc.write	("BT InActive\r\n", 13);
+			event_bt_connect = false ;
+			event_bt_dropped = true ;
+		}
+	}
+
+public:
+	btconnectstuff	()	{}	;	//	constructor
+
+	bool	active	()	{
+		update	();
+		return	(bt_active_pres);
+	}
+
+	bool	connect_event	()	{	//	if true, call resets flag
+		update	();
+		tmp = event_bt_connect;
+		event_bt_connect = false;
+		return	(tmp)	;
+	}
+
+	bool	disconnect_event	()	{	//	if true, call resets flag
+		update	();
+		tmp = event_bt_dropped;
+		event_bt_dropped = false;
+		return	(tmp)	;
+	}
+
+}	bt_status	;
+
+extern	void	DrawMPH	(float speed)	;
+
+
 extern "C" void	ForeverLoop	()	{	// Jumps to here from 'main.c'
 	char	t[164];
 	size_t	len;
@@ -287,8 +348,8 @@ extern "C" void	ForeverLoop	()	{	// Jumps to here from 'main.c'
 	uint32_t	dimtime_sec	{ BRIGHT_TIME_SECS }	;	//	two minutes
 	uint32_t	tmp	;
 	bool		bright_display	{ true }	;
-	LSClass	state = LSClass::Power_On;
-	bool	local_connected = false;
+	LSClass	state = LSClass::Startup;
+//	bool	local_connected = false;
 
 	POWER_ON;
 
@@ -309,7 +370,7 @@ extern "C" void	ForeverLoop	()	{	// Jumps to here from 'main.c'
 //	pc.write	(t, len);
 
 	start_ADC	();		//	Continuous ping pong buffering. Reads battery voltage
-	draw_setup_screen	()	;	//	assumes no bluetooth connection yet
+//	draw_setup_screen	()	;	//	assumes no bluetooth connection yet. State machine does this
 
 
 	createfilename	(TodaysLogFileName);	//	get e.g. "20260804-124516" - file created date and time is the filename.csv
@@ -344,61 +405,89 @@ extern "C" void	ForeverLoop	()	{	// Jumps to here from 'main.c'
 	HAL_GPIO_WritePin(TP_RST_GPIO_Port, TP_RST_Pin, GPIO_PIN_SET);	//	Release touch screen reset
 
 	while	(true)	{	//	always. Head of forever loop.
+		if	(systick_second)	{		//	Once per second
+			systick_second = false;
+			seconds++;
+			draw_clock();	//	once per sec
+
+			DrawMPH	(3.142);
+
+			bt.write	("?log\r\n", 6);	//	ask for volts, Joules, RPM, amps, speed info
+
+			if	(bright_display && (dimtime_sec < seconds))	{	//	energy saving display dim when not touched for n seconds
+				bright_display = false;
+				BRIL_MIN;
+			}
+			if	((seconds % 3) == 0)	{	//	every three secs stuff
+				V_HC_Batt = get_supply_voltage();				//	Read voltage of local hand controller battery
+				hh_batt_display_update	(V_HC_Batt);
+				if	((tmp = pc.test_error(0xffffffff)) != 0)	{
+					len = sprintf	(t, "pc errors %08lx\r\n", tmp);
+					pc.write	(t, len);
+					pc.clear_error(2);	//	This is 'overrun' that gets set when trying to write too much. No data written when attempting overrun
+					pc.report_error();
+				}
+				if	((tmp = bt.test_error(0xffffffff)) != 0)	{
+					len = sprintf	(t, "bt errors %08lx\r\n", tmp);
+					pc.write	(t, len);
+				}
+			}
+
+		}		//	Endof if (systick_second)
+
 		if	(ticked())	{
 			adc_updates	();		//	check this once per millisec
 
 			if	(quarter_sec)	{	//	four times per sec or so, check connection not dropped
 				quarter_sec = false;
 				qtrseccnt++;
-
-				if	(qtrseccnt == 4)	{	//	Once per second stuff
+				if	(qtrseccnt > 3)	{	//	Once per second stuff
 					qtrseccnt = 0L;
-					seconds = uwTick / 1000;
-					draw_clock();
-					if	(bright_display && (dimtime_sec < seconds))	{
-						bright_display = false;
-						BRIL_MIN;
-					}
-					if	((seconds % 3) == 0)	{	//	every three secs stuff
-						V_HC_Batt = get_supply_voltage();				//	Read voltage of local hand controller battery
-						hh_batt_display_update	(V_HC_Batt);
-						if	((tmp = pc.test_error(0xffffffff)) != 0)	{
-							len = sprintf	(t, "pc errors %08lx\r\n", tmp);
-							pc.write	(t, len);
-							pc.clear_error(2);	//	This is 'overrun' that gets set when trying to write too much. No data written when attempting overrun
-							pc.report_error();
-						}
-						if	((tmp = bt.test_error(0xffffffff)) != 0)	{
-							len = sprintf	(t, "bt errors %08lx\r\n", tmp);
-							pc.write	(t, len);
-						}
-					}
 				}
 
 				if	((qtrseccnt & 1) == 0)	{	//	half sec stuff
-					if	(local_connected)	{	//	if bluetooth IS connected
+//					if	(local_connected)	{	//	if bluetooth IS connected
+					if	(bt_status.active())	{	//	if bluetooth IS connected
 						bt.write	("?vis\r\n", 6);	//	ask for volts, amps, speed info
 					}
 				}
 
 				//	quarter second stuff
-				if	(local_connected)	{		//	quarter second stuff
-					if	((bt.when() + 2500) < uwTick)	{	//	All gone quiet for 2500ms, suspect connection failed
-						clr_rx_ping_cnt	();
-						local_connected = false;
+//				if	(local_connected)	{		//	quarter second stuff
+					if	(bt_status.disconnect_event())	{	//	Might be better to leave all this sort of stuff to state machine
+//					}
+//					if	((bt.when() + 2500) < uwTick)	{	//	All gone quiet for 2500ms, suspect connection failed
+//						clr_rx_ping_cnt	();
+//						local_connected = false;
 						draw_setup_screen	();			//	Connection not made, show Connecting Bluetooth Search  . . .
 						len = sprintf	(t, "Bluetooth Connection Dropped\r\n");
 						pc.write	(t, len);
 						state = LSClass::BT_Dropped;
 					}
+//				}
+			}		//	Endof if (quarter_sec)
+					//	drop back into if (ticked())
+			//			if	((uwTick % 50) == 2)	{	//	do at 20 Hz or thereabouts
+			if	(flag_20Hz)	{	//	do at 20 Hz or thereabouts
+				flag_20Hz = false;
+
+				if	(exti_flag)	{				//	Got interrupt due to screen finger touch
+					touch.update_due_to_interrupt();	//	returns bool
+					BRIL_MAX;
+					dimtime_sec = seconds + BRIGHT_TIME_SECS;
+					bright_display = true;
+					pc.write	("touch\r\n", 7);
 				}
+				adjust_knob		(touch.P1X(), touch.P1Y(), exti_flag)	;	//	update with latest touch positions if touched, auto move if not touched
+				scan_buttons	(touch.P1X(), touch.P1Y(), exti_flag)	;
+				exti_flag = false;
 			}
 
 			switch	(state)	{
 
-			case	LSClass::Power_On:	//	When unit first switched on
-				state = LSClass::Startup;
-				break;
+//			case	LSClass::Power_On:	//	When unit first switched on
+//				state = LSClass::Startup;
+//				break;
 
 			case	LSClass::BT_Dropped:
 				len = sprintf	(t, "Bluetooth Dropped, next is Startup\r\n");
@@ -408,8 +497,8 @@ extern "C" void	ForeverLoop	()	{	// Jumps to here from 'main.c'
 				break;
 
 			case	LSClass::Startup:
-				clr_rx_ping_cnt	();
-				local_connected = false;
+//				clr_rx_ping_cnt	();
+//				local_connected = false;
 				draw_setup_screen	();
 				pc.write	("Starting Up\r\n", 13);
 				state = LSClass::Start_Search;
@@ -422,11 +511,12 @@ extern "C" void	ForeverLoop	()	{	// Jumps to here from 'main.c'
 				break;
 
 			case	LSClass::Searching:	//	trying to establish bluetooth connection
-				if	(get_rx_ping_cnt() > 3)	{	//	rx_ping_cnt gets incremented when "p\r" received over Bluetooth
+//				if	(get_rx_ping_cnt() > 3)	{	//	rx_ping_cnt gets incremented when "p\r" received over Bluetooth
+				if	(bt_status.connect_event())	{	//	rx_ping_cnt gets incremented when "p\r" received over Bluetooth
 					len = sprintf	(t, "Bluetooth Connection Established\r\n");
 					pc.write	(t, len);
-					local_connected = true;
-					clr_rx_ping_cnt	();
+//					local_connected = true;
+//					clr_rx_ping_cnt	();
 					state = LSClass::BT_Connected;
 				}
 				else	{
@@ -448,24 +538,14 @@ extern "C" void	ForeverLoop	()	{	// Jumps to here from 'main.c'
 				break;
 
 			case	LSClass::Run_Loco:
+				if	(bt_status.disconnect_event())	{
+					pc.write	("In Run_Loco, lost connection\r\n", 30);
+					state = LSClass::Startup;
+				}
 				break;
 
 			default:
 				break;
-			}
-
-			if	((uwTick % 50) == 2)	{	//	do at 20 Hz or thereabouts
-
-				if	(exti_flag)	{				//	Got interrupt due to screen finger touch
-					touch.update_due_to_interrupt();	//	returns bool
-					BRIL_MAX;
-					dimtime_sec = seconds + BRIGHT_TIME_SECS;
-					bright_display = true;
-					pc.write	("touch\r\n", 7);
-				}
-				adjust_knob		(touch.P1X(), touch.P1Y(), exti_flag)	;	//	update with latest touch positions if touched, auto move if not touched
-				scan_buttons	(touch.P1X(), touch.P1Y(), exti_flag)	;
-				exti_flag = false;
 			}
 
 

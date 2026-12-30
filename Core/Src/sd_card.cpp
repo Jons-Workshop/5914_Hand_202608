@@ -42,7 +42,7 @@ FRESULT	log_a_block	(const char * local_file_name, const char * txt)	;
 
 	//	Assumes all file content is text and only usable on one file
 
-void	bollocks	(const char * file_name, const char * to_add, bool immediate)	{	//	immediate flag used to force real file write
+void	bollocks2	(const char * file_name, const char * to_add, bool immediate)	{	//	immediate flag used to force real file write
 	static	int	onptr	{ 0 }	;
 	char	t[128];
 	int	tmp;
@@ -386,9 +386,10 @@ char *	get_date_delim_time	(char * dest, char * delim)	{
 }
 
 
-char *	createfilename	(char * dest)	{	//	Filename is YearMonthDate-HourMinSec.log
+char *	createfilename	(char * dest)	{	//	Filename is YearMonthDate-HourMinSec.csv
 	get_date_delim_time	((char*)dest, (char*)"-");
-	strcat	(dest, ".log");
+//	strcat	(dest, ".log");
+	strcat	(dest, ".csv");
 	return	dest;	//	Return newly created file name
 }
 
